@@ -56,8 +56,15 @@ func readManifest(path string) (manifest, error) {
 		// 그 외의 속성은 재생 순서를 바꾸지 않으므로 건너뛴다.
 		var p part
 		var kind string
+		// 두 행이 붙었을 때 뒤의 file로 덮어쓰면 앞 파일이 정리 대상이 된다.
+		// 복구에 쓰는 세 속성은 한 행에 한 번만 허용한다.
+		fields := make(map[string]bool, 3)
 		for i := 0; i < len(args); i += 2 {
-			switch strings.ToLower(args[i]) {
+			field := strings.ToLower(args[i])
+			if fields[field] {
+				return manifest{}, fmt.Errorf("duplicate AOF manifest field %q at line %d", field, line)
+			}
+			switch field {
 			case "file":
 				p.name = args[i+1]
 			case "seq":
@@ -67,7 +74,10 @@ func readManifest(path string) (manifest, error) {
 				}
 			case "type":
 				kind = args[i+1]
+			default:
+				continue
 			}
+			fields[field] = true
 		}
 		if p.seq < 1 || !filepath.IsLocal(p.name) || filepath.Base(p.name) != p.name ||
 			p.name == "." || p.name == filepath.Base(path) || p.name == ".goredis-lock" || p.name == initMarker || seen[p.name] {
